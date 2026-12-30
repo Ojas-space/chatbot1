@@ -1,8 +1,9 @@
-export default function ConversationSidebar({ conversations, activeId, onSelect, onNew, onDelete, onTogglePin, search, onSearch, sort, onSort }) {
+export default function ConversationSidebar({ conversations, activeId, onSelect, onNew, onDelete, onTogglePin, search, onSearch, sort, onSort, onExport, onImport }) {
   return (
     <aside className="history-sidebar" aria-label="Conversation history">
       <div className="history-heading"><span>YOUR CHATS</span><button onClick={onNew}>＋ New</button></div>
       <input className="history-search" value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Search conversations…" aria-label="Search conversations" />
+      <div className="history-tools"><button onClick={onExport}>Export active</button><label>Import JSON<input type="file" accept=".json,application/json" onChange={onImport} /></label></div>
       <select className="history-sort" value={sort} onChange={(event) => onSort(event.target.value)} aria-label="Sort conversations"><option value="recent">Recently updated</option><option value="oldest">Oldest first</option><option value="alpha">Alphabetical</option></select>
       {conversations.length === 0 ? <p className="history-empty">Your saved chats will appear here.</p> : (
         <nav className="history-list">
