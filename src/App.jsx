@@ -8,6 +8,7 @@ import { PROMPT_TEMPLATES } from "./promptTemplates.js";
 import { SHORTCUTS } from "./shortcuts.js";
 import { useConversations } from "./useConversations.js";
 import { exportConversation } from "./exportConversation.js";
+import { exportConversationJSON } from "./exportConversationJSON.js";
 import { validateConversationImport } from "./importConversation.js";
 import "./App.css";
 
@@ -101,7 +102,7 @@ export default function App() {
 
   const visibleConversations = conversations.filter((chat) => `${chat.title} ${chat.messages.map((m) => m.content).join(" ")}`.toLowerCase().includes(historySearch.toLowerCase())).sort((left, right) => historySort === "alpha" ? (left.title || "").localeCompare(right.title || "") : historySort === "oldest" ? new Date(left.updatedAt || 0) - new Date(right.updatedAt || 0) : Number(Boolean(right.pinned)) - Number(Boolean(left.pinned)) || new Date(right.updatedAt || 0) - new Date(left.updatedAt || 0));
 
-  function exportActive() {
+  function exportActiveJSON() {\n    const active = conversations.find((chat) => chat.id === activeId) || { title: "Conversation", messages };\n    const blob = new Blob([exportConversationJSON(active)], { type: "application/json;charset=utf-8" });\n    const url = URL.createObjectURL(blob);\n    const link = document.createElement("a"); link.href = url; link.download = "conversation.json"; link.click();\n    window.setTimeout(() => URL.revokeObjectURL(url), 1000);\n  }\n\n  function exportActive() {
     const active = conversations.find((chat) => chat.id === activeId) || { title: "Conversation", messages };
     const blob = new Blob([exportConversation(active)], { type: "text/markdown;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -297,7 +298,7 @@ export default function App() {
       </header>
 
       <div className="workspace">
-        {sidebarOpen && <ConversationSidebar conversations={visibleConversations} activeId={activeId} onSelect={selectConversation} onNew={createConversation} onDelete={deleteConversation} onTogglePin={togglePin} search={historySearch} onSearch={setHistorySearch} sort={historySort} onSort={setHistorySort} onExport={exportActive} onImport={importChat} />}
+        {sidebarOpen && <ConversationSidebar conversations={visibleConversations} activeId={activeId} onSelect={selectConversation} onNew={createConversation} onDelete={deleteConversation} onTogglePin={togglePin} search={historySearch} onSearch={setHistorySearch} sort={historySort} onSort={setHistorySort} onExport={exportActive} onExportJSON={exportActiveJSON} onImport={importChat} />}
         <main className={`chat-area ${messages.length ? "has-messages" : "is-empty"}`}>
           {messages.length === 0 ? (
             <section className="welcome">
