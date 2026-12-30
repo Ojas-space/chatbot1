@@ -1,4 +1,4 @@
-export default function ConversationSidebar({ conversations, activeId, onSelect, onNew, onDelete, onTogglePin, search, onSearch, sort, onSort, onExport, onExportJSON, onImport }) {
+export default function ConversationSidebar({ conversations, activeId, onSelect, onNew, onDelete, onTogglePin, onRename, search, onSearch, sort, onSort, onExport, onExportJSON, onImport }) {
   return (
     <aside className="history-sidebar" aria-label="Conversation history">
       <div className="history-heading"><span>YOUR CHATS</span><button onClick={onNew}>＋ New</button></div>
@@ -13,6 +13,7 @@ export default function ConversationSidebar({ conversations, activeId, onSelect,
                 <strong>{chat.pinned ? "★ " : ""}{chat.title || "New conversation"}</strong>
                 <small>{chat.messages.length} messages</small>
               </button>
+              <button className="history-rename" onClick={() => onRename(chat.id)} aria-label={`Rename ${chat.title || "conversation"}`}>✎</button>
               <button className="history-pin" onClick={() => onTogglePin(chat.id)} aria-label={chat.pinned ? "Unpin conversation" : "Pin conversation"}>{chat.pinned ? "★" : "☆"}</button>
               <button className="history-delete" onClick={() => onDelete(chat.id)} aria-label={`Delete ${chat.title || "conversation"}`}>×</button>
             </div>
