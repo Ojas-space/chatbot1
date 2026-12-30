@@ -27,6 +27,8 @@ export default function App() {
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [editingIndex, setEditingIndex] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [historySearch, setHistorySearch] = useState("");
+  const [historySort, setHistorySort] = useState("recent");
   const abortRef = useRef(null);
   const bottomRef = useRef(null);
   const textareaRef = useRef(null);
@@ -84,6 +86,12 @@ export default function App() {
     setMessages([]);
     setInput("");
     setError("");
+  }
+
+  const visibleConversations = conversations.filter((chat) => `${chat.title} ${chat.messages.map((m) => m.content).join(" ")}`.toLowerCase().includes(historySearch.toLowerCase())).sort((left, right) => historySort === "alpha" ? (left.title || "").localeCompare(right.title || "") : historySort === "oldest" ? new Date(left.updatedAt || 0) - new Date(right.updatedAt || 0) : Number(Boolean(right.pinned)) - Number(Boolean(left.pinned)) || new Date(right.updatedAt || 0) - new Date(left.updatedAt || 0));
+
+  function togglePin(id) {
+    setConversations((current) => current.map((chat) => chat.id === id ? { ...chat, pinned: !chat.pinned } : chat));
   }
 
   function selectConversation(id) {
@@ -250,7 +258,7 @@ export default function App() {
       </header>
 
       <div className="workspace">
-        {sidebarOpen && <ConversationSidebar conversations={conversations} activeId={activeId} onSelect={selectConversation} onNew={createConversation} onDelete={deleteConversation} />}
+        {sidebarOpen && <ConversationSidebar conversations={visibleConversations} activeId={activeId} onSelect={selectConversation} onNew={createConversation} onDelete={deleteConversation} onTogglePin={togglePin} search={historySearch} onSearch={setHistorySearch} sort={historySort} onSort={setHistorySort} />}
         <main className={`chat-area ${messages.length ? "has-messages" : "is-empty"}`}>
           {messages.length === 0 ? (
             <section className="welcome">
