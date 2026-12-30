@@ -23,7 +23,7 @@ function CopyButton({ value }) {
   );
 }
 
-export default function MessageBubble({ role, content, createdAt }) {
+export default function MessageBubble({ role, content, createdAt, onEdit, onDelete, onRegenerate, isLast }) {
   const isUser = role === "user";
   const timeLabel = createdAt
     ? new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date(createdAt))
@@ -36,6 +36,9 @@ export default function MessageBubble({ role, content, createdAt }) {
           <span>{isUser ? "You" : "Assistant"}</span>
           {timeLabel && <time className="message-time" dateTime={createdAt}>{timeLabel}</time>}
           {!isUser && content && <CopyButton value={content} />}
+          {isUser && <button className="message-action" onClick={() => onEdit?.(content)}>Edit</button>}
+          {!isUser && content && isLast && <button className="message-action" onClick={onRegenerate}>Regenerate</button>}
+          <button className="message-action danger" onClick={onDelete}>Delete</button>
         </div>
         <div className={`message-bubble ${role}`}>
           {content ? (
