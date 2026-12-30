@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import MessageBubble from "./MessageBubble.jsx";
+import ConversationStats from "./ConversationStats.jsx";
+import ConversationSidebar from "./ConversationSidebar.jsx";
+import ConfirmDialog from "./ConfirmDialog.jsx";
+import { useConversations } from "./useConversations.js";
 import "./App.css";
 
 const CHAT_URL = "http://localhost:11434/api/chat";
@@ -11,6 +15,7 @@ const SUGGESTIONS = [
   { icon: "⌁", label: "Debug some code", prompt: "Help me debug this code and explain the issue step by step." },
   { icon: "✳", label: "Brainstorm ideas", prompt: "Give me five creative project ideas I can build as a beginner." },
 ];
+const makeId = () => crypto.randomUUID?.() || `chat-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
 export default function App() {
   const [model, setModel] = useState(DEFAULT_MODEL);
@@ -19,27 +24,34 @@ export default function App() {
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const [error, setError] = useState("");
+  const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const [editingIndex, setEditingIndex] = useState(null);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const abortRef = useRef(null);
   const bottomRef = useRef(null);
   const textareaRef = useRef(null);
+  const { conversations, setConversations, activeId, setActiveId } = useConversations();
+
+  useEffect(() => {
+    const active = conversations.find((chat) => chat.id === activeId);
+    setMessages(active?.messages ?? []);
+  }, [activeId, conversations]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages]);
 
   useEffect(() => {
-    fetch(TAGS_URL)
-      .then((response) => {
-        if (!response.ok) throw new Error("Model list unavailable");
-        return response.json();
-      })
-      .then((data) => {
-        const names = data.models?.map((item) => item.name).filter(Boolean) ?? [];
-        if (names.length) {
-          setModels(names);
-          setModel((current) => names.includes(current) ? current : names[0]);
-        }
-      })
-      .catch(() => setModels(FALLBACK_MODELS));
+    fetch(TAGS_URL).then((response) => {
+      if (!response.ok) throw new Error("Model list unavailable");
+      return response.json();
+    }).then((data) => {
+      const names = data.models?.map((item) => item.name).filter(Boolean) ?? [];
+      if (names.length) {
+        setModels(names);
+        setModel((current) => names.includes(current) ? current : names[0]);
+      }
+    }).catch(() => setModels(FALLBACK_MODELS));
   }, []);
 
   useEffect(() => {
@@ -49,85 +61,172 @@ export default function App() {
     field.style.height = `${Math.min(field.scrollHeight, 180)}px`;
   }, [input]);
 
-  async function sendMessage() {
-    const text = input.trim();
-    if (!text || isStreaming) return;
+  function saveMessages(nextMessages) {
+    setMessages(nextMessages);
+    setConversations((current) => {
+      const existing = current.find((chat) => chat.id === activeId);
+      const firstPrompt = nextMessages.find((message) => message.role === "user")?.content;
+      const updated = {
+        id: activeId,
+        title: existing?.title || (firstPrompt ? firstPrompt.slice(0, 42) : "New conversation"),
+        messages: nextMessages,
+        updatedAt: new Date().toISOString(),
+      };
+      return [updated, ...current.filter((chat) => chat.id !== activeId)];
+    });
+  }
 
-    setError("");
-    const now = new Date().toISOString();
-    const history = [...messages, { role: "user", content: text, createdAt: now }];
-    setMessages([...history, { role: "assistant", content: "", createdAt: now }]);
+  function createConversation() {
+    if (isStreaming) return;
+    const id = makeId();
+    setConversations((current) => [{ id, title: "New conversation", messages: [], updatedAt: new Date().toISOString() }, ...current]);
+    setActiveId(id);
+    setMessages([]);
     setInput("");
-    setIsStreaming(true);
+    setError("");
+  }
 
+  function selectConversation(id) {
+    if (isStreaming) return;
+    setActiveId(id);
+    setError("");
+    setEditingIndex(null);
+  }
+
+  function deleteConversation(id) {
+    if (isStreaming && id === activeId) return;
+    const remaining = conversations.filter((chat) => chat.id !== id);
+    setConversations(remaining);
+    if (id === activeId) {
+      const next = remaining[0];
+      if (next) setActiveId(next.id);
+      else {
+        const freshId = makeId();
+        setConversations([{ id: freshId, title: "New conversation", messages: [], updatedAt: new Date().toISOString() }]);
+        setActiveId(freshId);
+        setMessages([]);
+      }
+    }
+  }
+
+  async function requestAnswer(history, { replaceLast = false } = {}) {
+    if (isStreaming) return;
+    setError("");
+    const timestamp = new Date().toISOString();
+    const base = replaceLast ? history : [...history, { role: "assistant", content: "", createdAt: timestamp }];
+    saveMessages(base);
+    setIsStreaming(true);
+    const controller = new AbortController();
+    abortRef.current = controller;
+    let answer = replaceLast ? "" : "";
     try {
       const response = await fetch(CHAT_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({ model, messages: history, stream: true }),
       });
-
       if (!response.ok) {
         const detail = await response.text();
         throw new Error(`Ollama returned ${response.status}: ${detail || response.statusText}`);
       }
       if (!response.body) throw new Error("Ollama returned an empty response.");
-
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
-      let answer = "";
-
+      let receivedDone = false;
+      const consume = (line) => {
+        if (!line.trim()) return;
+        const chunk = JSON.parse(line);
+        if (chunk.error) throw new Error(chunk.error);
+        if (chunk.message?.content) answer += chunk.message.content;
+        if (chunk.done) receivedDone = true;
+        if (chunk.message?.content) {
+          const current = [...history, { role: "assistant", content: answer, createdAt: timestamp }];
+          saveMessages(current);
+        }
+      };
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
         const lines = buffer.split("\n");
         buffer = lines.pop() ?? "";
-
-        for (const line of lines) {
-          if (!line.trim()) continue;
-          const chunk = JSON.parse(line);
-          if (chunk.message?.content) {
-            answer += chunk.message.content;
-            setMessages((current) => {
-              const next = [...current];
-              next[next.length - 1] = { role: "assistant", content: answer };
-              return next;
-            });
-          }
-          if (chunk.error) throw new Error(chunk.error);
-        }
+        for (const line of lines) consume(line);
       }
-
-      if (buffer.trim()) {
-        const finalChunk = JSON.parse(buffer);
-        if (finalChunk.message?.content) {
-          answer += finalChunk.message.content;
-          setMessages((current) => {
-            const next = [...current];
-            next[next.length - 1] = { role: "assistant", content: answer };
-            return next;
-          });
-        }
-      }
+      buffer += decoder.decode();
+      if (buffer.trim()) consume(buffer);
+      if (!receivedDone && !answer) throw new Error("The response ended before Ollama returned a complete answer.");
+      saveMessages([...history, { role: "assistant", content: answer, createdAt: timestamp, incomplete: !receivedDone }]);
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Something went wrong.";
-      setError(message.toLowerCase().includes("fetch")
-        ? "Can't reach Ollama at localhost:11434. Check that Ollama is running and OLLAMA_ORIGINS allows this page."
-        : message);
-      setMessages((current) => current.at(-1)?.content === "" ? current.slice(0, -1) : current);
+      if (err.name === "AbortError") {
+        saveMessages([...history, ...(answer ? [{ role: "assistant", content: answer, createdAt: timestamp, stopped: true }] : [])]);
+      } else {
+        const message = err instanceof Error ? err.message : "Something went wrong.";
+        setError(message.toLowerCase().includes("fetch")
+          ? "Can't reach Ollama at localhost:11434. Check that Ollama is running and OLLAMA_ORIGINS allows this page."
+          : message);
+        saveMessages(history);
+      }
     } finally {
       setIsStreaming(false);
+      abortRef.current = null;
       textareaRef.current?.focus();
     }
+  }
+
+  async function sendMessage() {
+    const text = input.trim();
+    if (!text || isStreaming) return;
+    const history = [...messages, { role: "user", content: text, createdAt: new Date().toISOString() }];
+    setInput("");
+    setEditingIndex(null);
+    await requestAnswer(history);
+  }
+
+  function editMessage(index, content) {
+    if (isStreaming) return;
+    setEditingIndex(index);
+    setInput(content);
+    textareaRef.current?.focus();
+  }
+
+  function resendEdited() {
+    if (editingIndex === null || !input.trim()) return;
+    const history = [...messages.slice(0, editingIndex), { role: "user", content: input.trim(), createdAt: new Date().toISOString() }];
+    setEditingIndex(null);
+    setInput("");
+    requestAnswer(history);
+  }
+
+  function regenerate() {
+    if (isStreaming || !messages.length) return;
+    const lastUserIndex = messages.map((message) => message.role).lastIndexOf("user");
+    if (lastUserIndex < 0) return;
+    requestAnswer(messages.slice(0, lastUserIndex + 1));
+  }
+
+  function stopGeneration() {
+    abortRef.current?.abort();
+  }
+
+  function deleteMessage(index) {
+    if (isStreaming) return;
+    saveMessages(messages.filter((_, itemIndex) => itemIndex !== index));
+  }
+
+  function clearConversation() {
+    saveMessages([]);
+    setShowClearConfirm(false);
   }
 
   function handleKeyDown(event) {
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
-      sendMessage();
+      if (editingIndex !== null) resendEdited();
+      else sendMessage();
     }
+    if (event.key === "Escape" && isStreaming) stopGeneration();
   }
 
   function startSuggestion(prompt) {
@@ -143,64 +242,45 @@ export default function App() {
           <span className="brand-copy"><strong>local chat</strong><small>YOUR PRIVATE AI SPACE</small></span>
         </a>
         <div className="topbar-actions">
+          <button className="clear-button history-toggle" onClick={() => setSidebarOpen((open) => !open)} aria-expanded={sidebarOpen}>☷ History</button>
           <div className="runtime-pill"><span className={`status-dot ${isStreaming ? "busy" : ""}`} />{isStreaming ? "GENERATING" : "LOCAL RUNTIME"}</div>
-          <label className="model-control">
-            <span>MODEL</span>
-            <select value={model} onChange={(event) => setModel(event.target.value)} disabled={isStreaming} aria-label="Select model">
-              {models.map((name) => <option key={name} value={name}>{name}</option>)}
-            </select>
-          </label>
-          <button className="clear-button" onClick={() => setMessages([])} disabled={!messages.length || isStreaming} title="Clear conversation">
-            <span aria-hidden="true">↺</span><span className="clear-label">New chat</span>
-          </button>
+          <label className="model-control"><span>MODEL</span><select value={model} onChange={(event) => setModel(event.target.value)} disabled={isStreaming} aria-label="Select model">{models.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
+          <button className="clear-button" onClick={() => setShowClearConfirm(true)} disabled={!messages.length || isStreaming} title="Clear conversation"><span aria-hidden="true">↺</span><span className="clear-label">New chat</span></button>
         </div>
       </header>
 
-      <main className={`chat-area ${messages.length ? "has-messages" : "is-empty"}`}>
-        {messages.length === 0 ? (
-          <section className="welcome">
-            <div className="welcome-orbit"><span>✳</span></div>
-            <p className="eyebrow">A LOCAL MODEL. YOUR RULES.</p>
-            <h1>Ideas in.<br /><em>Clarity out.</em></h1>
-            <p className="welcome-copy">A focused space to think, build, and figure things out.<br />Choose a prompt or start with your own.</p>
-            <div className="suggestion-grid">
-              {SUGGESTIONS.map((item) => (
-                <button className="suggestion-card" key={item.label} onClick={() => startSuggestion(item.prompt)}>
-                  <span className="suggestion-icon">{item.icon}</span>
-                  <span><strong>{item.label}</strong><small>Start a conversation</small></span>
-                  <span className="suggestion-arrow">↗</span>
-                </button>
-              ))}
-            </div>
-          </section>
-        ) : (
-          <section className="conversation" aria-label="Conversation">
-            {messages.map((message, index) => <MessageBubble key={index} {...message} />)}
-            <div ref={bottomRef} />
-          </section>
-        )}
-        {error && <div className="error-banner" role="alert"><span>!</span><p>{error}</p><button onClick={() => setError("")} aria-label="Dismiss error">×</button></div>}
-      </main>
+      <div className="workspace">
+        {sidebarOpen && <ConversationSidebar conversations={conversations} activeId={activeId} onSelect={selectConversation} onNew={createConversation} onDelete={deleteConversation} />}
+        <main className={`chat-area ${messages.length ? "has-messages" : "is-empty"}`}>
+          {messages.length === 0 ? (
+            <section className="welcome">
+              <div className="welcome-orbit"><span>✳</span></div>
+              <p className="eyebrow">A LOCAL MODEL. YOUR RULES.</p>
+              <h1>Ideas in.<br /><em>Clarity out.</em></h1>
+              <p className="welcome-copy">A focused space to think, build, and figure things out.<br />Choose a prompt or start with your own.</p>
+              <div className="suggestion-grid">{SUGGESTIONS.map((item) => <button className="suggestion-card" key={item.label} onClick={() => startSuggestion(item.prompt)}><span className="suggestion-icon">{item.icon}</span><span><strong>{item.label}</strong><small>Start a conversation</small></span><span className="suggestion-arrow">↗</span></button>)}</div>
+            </section>
+          ) : (
+            <section className="conversation" aria-label="Conversation">
+              <ConversationStats messages={messages} />
+              {messages.map((message, index) => <MessageBubble key={index} {...message} onEdit={(content) => editMessage(index, content)} onDelete={() => deleteMessage(index)} onRegenerate={regenerate} isLast={index === messages.length - 1} />)}
+              <div ref={bottomRef} />
+            </section>
+          )}
+          {error && <div className="error-banner" role="alert"><span>!</span><p>{error}</p><button onClick={() => setError("")} aria-label="Dismiss error">×</button><button onClick={() => { const lastUser = messages.map((message) => message.role).lastIndexOf("user"); if (lastUser >= 0) requestAnswer(messages.slice(0, lastUser + 1)); }}>Retry</button></div>}
+        </main>
+      </div>
 
       <footer className="composer-wrap">
+        {editingIndex !== null && <div className="editing-note">Editing a message <button onClick={() => { setEditingIndex(null); setInput(""); }}>Cancel edit</button></div>}
         <div className="composer">
           <span className="composer-mark" aria-hidden="true">›</span>
-          <textarea
-            ref={textareaRef}
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder="Ask anything…"
-            rows={1}
-            aria-label="Message"
-            disabled={isStreaming}
-          />
-          <button className="send-button" onClick={sendMessage} disabled={isStreaming || !input.trim()} aria-label="Send message">
-            {isStreaming ? <span className="send-spinner" /> : <span>↑</span>}
-          </button>
+          <textarea ref={textareaRef} value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={handleKeyDown} placeholder={editingIndex !== null ? "Edit your message…" : "Ask anything…"} rows={1} aria-label="Message" disabled={isStreaming} />
+          {isStreaming ? <button className="send-button stop-button" onClick={stopGeneration} aria-label="Stop generation">■</button> : <button className="send-button" onClick={editingIndex !== null ? resendEdited : sendMessage} disabled={!input.trim()} aria-label={editingIndex !== null ? "Resend edited message" : "Send message"}><span>↑</span></button>}
         </div>
-        <div className="composer-hint"><span>POWERED BY OLLAMA</span><span><kbd>ENTER</kbd> to send <i>·</i> <kbd>SHIFT + ENTER</kbd> for new line</span></div>
+        <div className="composer-hint"><span>POWERED BY OLLAMA</span><span><kbd>ENTER</kbd> to send <i>·</i> <kbd>SHIFT + ENTER</kbd> for new line <i>·</i> <kbd>ESC</kbd> to stop</span></div>
       </footer>
+      {showClearConfirm && <ConfirmDialog title="Clear this conversation?" message="This removes the messages from this chat. Your other saved conversations will stay untouched." onCancel={() => setShowClearConfirm(false)} onConfirm={clearConversation} />}
     </div>
   );
 }
