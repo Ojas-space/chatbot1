@@ -23,14 +23,18 @@ function CopyButton({ value }) {
   );
 }
 
-export default function MessageBubble({ role, content }) {
+export default function MessageBubble({ role, content, createdAt }) {
   const isUser = role === "user";
+  const timeLabel = createdAt
+    ? new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date(createdAt))
+    : "";
   return (
     <article className={`message-row ${role}`}>
       <div className={`message-avatar ${role}`} aria-hidden="true">{isUser ? "Y" : "✳"}</div>
       <div className="message-content">
         <div className="message-heading">
           <span>{isUser ? "You" : "Assistant"}</span>
+          {timeLabel && <time className="message-time" dateTime={createdAt}>{timeLabel}</time>}
           {!isUser && content && <CopyButton value={content} />}
         </div>
         <div className={`message-bubble ${role}`}>
