@@ -159,7 +159,7 @@ export default function App() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,
-        body: JSON.stringify({ model, messages: [...(modelSettings.systemPrompt.trim() ? [{ role: "system", content: modelSettings.systemPrompt.trim() }] : []), ...history], options: { temperature: modelSettings.temperature, num_ctx: modelSettings.context }, stream: true }),
+        body: JSON.stringify({ model: conversations.find((chat) => chat.id === activeId)?.model || model, messages: [...(modelSettings.systemPrompt.trim() ? [{ role: "system", content: modelSettings.systemPrompt.trim() }] : []), ...history], options: { temperature: modelSettings.temperature, num_ctx: modelSettings.context }, stream: true }),
       });
       if (!response.ok) {
         const detail = await response.text();
