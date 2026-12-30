@@ -4,6 +4,8 @@ import ConversationStats from "./ConversationStats.jsx";
 import ConversationSidebar from "./ConversationSidebar.jsx";
 import ConfirmDialog from "./ConfirmDialog.jsx";
 import { useConversations } from "./useConversations.js";
+import { exportConversation } from "./exportConversation.js";
+import { validateConversationImport } from "./importConversation.js";
 import "./App.css";
 
 const CHAT_URL = "http://localhost:11434/api/chat";
@@ -89,6 +91,22 @@ export default function App() {
   }
 
   const visibleConversations = conversations.filter((chat) => `${chat.title} ${chat.messages.map((m) => m.content).join(" ")}`.toLowerCase().includes(historySearch.toLowerCase())).sort((left, right) => historySort === "alpha" ? (left.title || "").localeCompare(right.title || "") : historySort === "oldest" ? new Date(left.updatedAt || 0) - new Date(right.updatedAt || 0) : Number(Boolean(right.pinned)) - Number(Boolean(left.pinned)) || new Date(right.updatedAt || 0) - new Date(left.updatedAt || 0));
+
+  function exportActive() {
+    const active = conversations.find((chat) => chat.id === activeId) || { title: "Conversation", messages };
+    const blob = new Blob([exportConversation(active)], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a"); link.href = url; link.download = `${(active.title || "conversation").replace(/[^a-z0-9-_]+/gi, "-").slice(0, 50)}.md`; link.click(); URL.revokeObjectURL(url);
+  }
+
+  async function importChat(event) {
+    const file = event.target.files?.[0]; event.target.value = "";
+    if (!file) return;
+    try {
+      const imported = validateConversationImport(JSON.parse(await file.text()));
+      setConversations((current) => [imported, ...current]); setActiveId(imported.id); setMessages(imported.messages); setError("");
+    } catch (err) { setError(err instanceof Error ? err.message : "Could not import that file."); }
+  }
 
   function togglePin(id) {
     setConversations((current) => current.map((chat) => chat.id === id ? { ...chat, pinned: !chat.pinned } : chat));
@@ -258,7 +276,7 @@ export default function App() {
       </header>
 
       <div className="workspace">
-        {sidebarOpen && <ConversationSidebar conversations={visibleConversations} activeId={activeId} onSelect={selectConversation} onNew={createConversation} onDelete={deleteConversation} onTogglePin={togglePin} search={historySearch} onSearch={setHistorySearch} sort={historySort} onSort={setHistorySort} />}
+        {sidebarOpen && <ConversationSidebar conversations={visibleConversations} activeId={activeId} onSelect={selectConversation} onNew={createConversation} onDelete={deleteConversation} onTogglePin={togglePin} search={historySearch} onSearch={setHistorySearch} sort={historySort} onSort={setHistorySort} onExport={exportActive} onImport={importChat} />}
         <main className={`chat-area ${messages.length ? "has-messages" : "is-empty"}`}>
           {messages.length === 0 ? (
             <section className="welcome">
