@@ -11,7 +11,12 @@ A private, local-first chat interface for language models served by [Ollama](htt
 - Edit and resend prompts, regenerate responses, and stop generation.
 - Copy assistant messages and view conversation statistics.
 - Render Markdown, tables, lists, and code blocks.
-- Responsive dark interface with keyboard-friendly controls.
+- Search, pin, sort, rename, and manage conversation history.
+- Export conversations as Markdown or portable JSON; import validated JSON backups.
+- Configure system prompt, temperature, context window, theme, font size, and compact layout.
+- Refresh installed models and view Ollama connection status.
+- Use quick prompt templates, keyboard shortcuts, and text-file attachments.
+- Responsive interface with accessible focus indicators and reduced-motion support.
 
 ## Requirements
 
@@ -37,6 +42,12 @@ npm run lint
 npm run build
 npm run preview
 ```
+
+## Settings and backups
+
+Model preferences and appearance settings are saved in this browser profile. Conversation exports are local files: Markdown exports are intended for reading, while JSON exports can be imported back into Local Chat. Imported JSON is validated and limited to 5 MB and 5,000 messages.
+
+Text attachments are read in the browser and inserted into the message composer; files are not uploaded to a hosted service. Attachments are limited to 1 MB each.
 
 ## Privacy and storage
 
