@@ -102,7 +102,12 @@ export default function App() {
 
   const visibleConversations = conversations.filter((chat) => `${chat.title} ${chat.messages.map((m) => m.content).join(" ")}`.toLowerCase().includes(historySearch.toLowerCase())).sort((left, right) => historySort === "alpha" ? (left.title || "").localeCompare(right.title || "") : historySort === "oldest" ? new Date(left.updatedAt || 0) - new Date(right.updatedAt || 0) : Number(Boolean(right.pinned)) - Number(Boolean(left.pinned)) || new Date(right.updatedAt || 0) - new Date(left.updatedAt || 0));
 
-  function exportActiveJSON() {\n    const active = conversations.find((chat) => chat.id === activeId) || { title: "Conversation", messages };\n    const blob = new Blob([exportConversationJSON(active)], { type: "application/json;charset=utf-8" });\n    const url = URL.createObjectURL(blob);\n    const link = document.createElement("a"); link.href = url; link.download = "conversation.json"; link.click();\n    window.setTimeout(() => URL.revokeObjectURL(url), 1000);\n  }\n\n  function exportActive() {
+  function exportActiveJSON() {
+    const active = conversations.find((chat) => chat.id === activeId) || { title: "Conversation", messages };\n    const blob = new Blob([exportConversationJSON(active)], { type: "application/json;charset=utf-8" });\n    const url = URL.createObjectURL(blob);\n    const link = document.createElement("a"); link.href = url; link.download = "conversation.json"; link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function exportActive() {
     const active = conversations.find((chat) => chat.id === activeId) || { title: "Conversation", messages };
     const blob = new Blob([exportConversation(active)], { type: "text/markdown;charset=utf-8" });
     const url = URL.createObjectURL(blob);
