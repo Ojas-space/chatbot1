@@ -3,6 +3,7 @@ import MessageBubble from "./MessageBubble.jsx";
 import ConversationStats from "./ConversationStats.jsx";
 import ConversationSidebar from "./ConversationSidebar.jsx";
 import ConfirmDialog from "./ConfirmDialog.jsx";
+import ModelSettings from "./ModelSettings.jsx";
 import { useConversations } from "./useConversations.js";
 import { exportConversation } from "./exportConversation.js";
 import { validateConversationImport } from "./importConversation.js";
@@ -29,6 +30,10 @@ export default function App() {
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [editingIndex, setEditingIndex] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [showSettings, setShowSettings] = useState(false);
+  const [modelSettings, setModelSettings] = useState({ systemPrompt: "", temperature: 0.7, context: 4096 });
+  const [refreshingModels, setRefreshingModels] = useState(false);
+  const [modelError, setModelError] = useState("");
   const [historySearch, setHistorySearch] = useState("");
   const [historySort, setHistorySort] = useState("recent");
   const abortRef = useRef(null);
@@ -150,7 +155,7 @@ export default function App() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,
-        body: JSON.stringify({ model, messages: history, stream: true }),
+        body: JSON.stringify({ model, messages: [...(modelSettings.systemPrompt.trim() ? [{ role: "system", content: modelSettings.systemPrompt.trim() }] : []), ...history], options: { temperature: modelSettings.temperature, num_ctx: modelSettings.context }, stream: true }),
       });
       if (!response.ok) {
         const detail = await response.text();
@@ -268,9 +273,11 @@ export default function App() {
           <span className="brand-copy"><strong>local chat</strong><small>YOUR PRIVATE AI SPACE</small></span>
         </a>
         <div className="topbar-actions">
+          <button className="model-refresh" onClick={refreshModels} disabled={refreshingModels} title="Refresh installed Ollama models">{refreshingModels ? "Refreshing…" : "↻ Models"}</button>
           <button className="clear-button history-toggle" onClick={() => setSidebarOpen((open) => !open)} aria-expanded={sidebarOpen}>☷ History</button>
           <div className="runtime-pill"><span className={`status-dot ${isStreaming ? "busy" : ""}`} />{isStreaming ? "GENERATING" : "LOCAL RUNTIME"}</div>
           <label className="model-control"><span>MODEL</span><select value={model} onChange={(event) => setModel(event.target.value)} disabled={isStreaming} aria-label="Select model">{models.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
+          <button className="clear-button" onClick={() => setShowSettings(true)}>⚙ Settings</button>
           <button className="clear-button" onClick={() => setShowClearConfirm(true)} disabled={!messages.length || isStreaming} title="Clear conversation"><span aria-hidden="true">↺</span><span className="clear-label">New chat</span></button>
         </div>
       </header>
@@ -293,7 +300,7 @@ export default function App() {
               <div ref={bottomRef} />
             </section>
           )}
-          {error && <div className="error-banner" role="alert"><span>!</span><p>{error}</p><button onClick={() => setError("")} aria-label="Dismiss error">×</button><button onClick={() => { const lastUser = messages.map((message) => message.role).lastIndexOf("user"); if (lastUser >= 0) requestAnswer(messages.slice(0, lastUser + 1)); }}>Retry</button></div>}
+          {modelError && <div className="error-banner" role="status"><span>!</span><p>{modelError}</p><button onClick={() => setModelError("")}>×</button></div>}{error && <div className="error-banner" role="alert"><span>!</span><p>{error}</p><button onClick={() => setError("")} aria-label="Dismiss error">×</button><button onClick={() => { const lastUser = messages.map((message) => message.role).lastIndexOf("user"); if (lastUser >= 0) requestAnswer(messages.slice(0, lastUser + 1)); }}>Retry</button></div>}
         </main>
       </div>
 
@@ -306,7 +313,7 @@ export default function App() {
         </div>
         <div className="composer-hint"><span>POWERED BY OLLAMA</span><span><kbd>ENTER</kbd> to send <i>·</i> <kbd>SHIFT + ENTER</kbd> for new line <i>·</i> <kbd>ESC</kbd> to stop</span></div>
       </footer>
-      {showClearConfirm && <ConfirmDialog title="Clear this conversation?" message="This removes the messages from this chat. Your other saved conversations will stay untouched." onCancel={() => setShowClearConfirm(false)} onConfirm={clearConversation} />}
+      {showSettings && <ModelSettings value={modelSettings} onChange={setModelSettings} onClose={() => setShowSettings(false)} />}{showClearConfirm && <ConfirmDialog title="Clear this conversation?" message="This removes the messages from this chat. Your other saved conversations will stay untouched." onCancel={() => setShowClearConfirm(false)} onConfirm={clearConversation} />}
     </div>
   );
 }
