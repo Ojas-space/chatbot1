@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import MessageBubble from "./MessageBubble.jsx";
 import "./App.css";
 
 const CHAT_URL = "http://localhost:11434/api/chat";
@@ -12,59 +11,6 @@ const SUGGESTIONS = [
   { icon: "⌁", label: "Debug some code", prompt: "Help me debug this code and explain the issue step by step." },
   { icon: "✳", label: "Brainstorm ideas", prompt: "Give me five creative project ideas I can build as a beginner." },
 ];
-
-function CopyButton({ value }) {
-  const [copied, setCopied] = useState(false);
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1400);
-    } catch {
-      setCopied(false);
-    }
-  }
-
-  return (
-    <button className="icon-button copy-button" onClick={copy} aria-label="Copy message" title="Copy message">
-      {copied ? "✓ Copied" : "▢ Copy"}
-    </button>
-  );
-}
-
-function MessageBubble({ role, content }) {
-  const isUser = role === "user";
-  return (
-    <article className={`message-row ${role}`}>
-      <div className={`message-avatar ${role}`} aria-hidden="true">{isUser ? "Y" : "✳"}</div>
-      <div className="message-content">
-        <div className="message-heading">
-          <span>{isUser ? "You" : "Assistant"}</span>
-          {!isUser && content && <CopyButton value={content} />}
-        </div>
-        <div className={`message-bubble ${role}`}>
-          {content ? (
-            <ReactMarkdown
-              remarkPlugins={[remarkGfm]}
-              components={{
-                a: ({ ...props }) => <a {...props} target="_blank" rel="noreferrer" />,
-                pre: ({ children }) => <pre className="code-block">{children}</pre>,
-                code: ({ children, className, ...props }) => (
-                  <code className={className || "inline-code"} {...props}>{children}</code>
-                ),
-              }}
-            >
-              {content}
-            </ReactMarkdown>
-          ) : (
-            <div className="thinking" aria-label="Assistant is thinking"><span /><span /><span /></div>
-          )}
-        </div>
-      </div>
-    </article>
-  );
-}
 
 export default function App() {
   const [model, setModel] = useState(DEFAULT_MODEL);
