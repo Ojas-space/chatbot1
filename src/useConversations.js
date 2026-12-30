@@ -15,7 +15,10 @@ function readConversations() {
 
 export function useConversations() {
   const [conversations, setConversations] = useState(readConversations);
-  const [activeId, setActiveId] = useState(() => readConversations()[0]?.id ?? "default");
+  const [activeId, setActiveId] = useState(() => {
+    const initial = readConversations();
+    return initial[0]?.id ?? "default";
+  });
 
   useEffect(() => {
     try {
