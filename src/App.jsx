@@ -7,6 +7,7 @@ import ModelSettings from "./ModelSettings.jsx";
 import { PROMPT_TEMPLATES } from "./promptTemplates.js";
 import { SHORTCUTS } from "./shortcuts.js";
 import { useConversations } from "./useConversations.js";
+import { useLocalSettings } from "./useLocalSettings.js";
 import { exportConversation } from "./exportConversation.js";
 import { exportConversationJSON } from "./exportConversationJSON.js";
 import { validateConversationImport } from "./importConversation.js";
@@ -35,7 +36,7 @@ export default function App() {
   const [editingIndex, setEditingIndex] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
-  const [modelSettings, setModelSettings] = useState({ systemPrompt: "", temperature: 0.7, context: 4096 });
+  const [modelSettings, setModelSettings] = useLocalSettings();
   const [refreshingModels, setRefreshingModels] = useState(false);
   const [modelError, setModelError] = useState("");
   const [showShortcuts, setShowShortcuts] = useState(false);
