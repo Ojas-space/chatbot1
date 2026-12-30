@@ -4,6 +4,8 @@ import ConversationStats from "./ConversationStats.jsx";
 import ConversationSidebar from "./ConversationSidebar.jsx";
 import ConfirmDialog from "./ConfirmDialog.jsx";
 import ModelSettings from "./ModelSettings.jsx";
+import { PROMPT_TEMPLATES } from "./promptTemplates.js";
+import { SHORTCUTS } from "./shortcuts.js";
 import { useConversations } from "./useConversations.js";
 import { exportConversation } from "./exportConversation.js";
 import { validateConversationImport } from "./importConversation.js";
@@ -35,6 +37,7 @@ export default function App() {
   const [modelSettings, setModelSettings] = useState({ systemPrompt: "", temperature: 0.7, context: 4096 });
   const [refreshingModels, setRefreshingModels] = useState(false);
   const [modelError, setModelError] = useState("");
+  const [showShortcuts, setShowShortcuts] = useState(false);
   const [historySearch, setHistorySearch] = useState("");
   const [historySort, setHistorySort] = useState("recent");
   const abortRef = useRef(null);
@@ -252,7 +255,7 @@ export default function App() {
     setShowClearConfirm(false);
   }
 
-  function handleKeyDown(event) {
+  useEffect(() => {\n    function globalKeys(event) {\n      const modifier = event.ctrlKey || event.metaKey;\n      if (modifier && event.key.toLowerCase() === "k") { event.preventDefault(); textareaRef.current?.focus(); }\n      if (modifier && event.shiftKey && event.key.toLowerCase() === "n") { event.preventDefault(); createConversation(); }\n      if (event.key === "?" && !["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName)) setShowShortcuts(true);\n    }\n    window.addEventListener("keydown", globalKeys); return () => window.removeEventListener("keydown", globalKeys);\n  }, [isStreaming]);\n\n  function handleKeyDown(event) {
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
       if (editingIndex !== null) resendEdited();
@@ -307,14 +310,14 @@ export default function App() {
 
       <footer className="composer-wrap">
         {editingIndex !== null && <div className="editing-note">Editing a message <button onClick={() => { setEditingIndex(null); setInput(""); }}>Cancel edit</button></div>}
-        <div className="composer">
+        <div className="composer-tools"><span>QUICK PROMPTS</span>{PROMPT_TEMPLATES.map((item) => <button key={item.label} onClick={() => { setInput(item.prompt); textareaRef.current?.focus(); }}>{item.label}</button>)}<button onClick={() => setShowShortcuts(true)}>Keyboard shortcuts (?)</button></div>\n        <div className="composer">
           <span className="composer-mark" aria-hidden="true">›</span>
           <textarea ref={textareaRef} value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={handleKeyDown} placeholder={editingIndex !== null ? "Edit your message…" : "Ask anything…"} rows={1} aria-label="Message" disabled={isStreaming} />
           {isStreaming ? <button className="send-button stop-button" onClick={stopGeneration} aria-label="Stop generation">■</button> : <button className="send-button" onClick={editingIndex !== null ? resendEdited : sendMessage} disabled={!input.trim()} aria-label={editingIndex !== null ? "Resend edited message" : "Send message"}><span>↑</span></button>}
         </div>
         <div className="composer-hint"><span>POWERED BY OLLAMA</span><span><kbd>ENTER</kbd> to send <i>·</i> <kbd>SHIFT + ENTER</kbd> for new line <i>·</i> <kbd>ESC</kbd> to stop</span></div>
       </footer>
-      {showSettings && <ModelSettings value={modelSettings} onChange={setModelSettings} onClose={() => setShowSettings(false)} />}{showClearConfirm && <ConfirmDialog title="Clear this conversation?" message="This removes the messages from this chat. Your other saved conversations will stay untouched." onCancel={() => setShowClearConfirm(false)} onConfirm={clearConversation} />}
+      {showShortcuts && <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setShowShortcuts(false)}><section className="settings-panel" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title"><div className="settings-title"><h2 id="shortcuts-title">Keyboard shortcuts</h2><button onClick={() => setShowShortcuts(false)}>×</button></div>{SHORTCUTS.map((item) => <div className="shortcut-row" key={item.keys}><kbd>{item.keys}</kbd><span>{item.description}</span></div>)}</section></div>}{showSettings && <ModelSettings value={modelSettings} onChange={setModelSettings} onClose={() => setShowSettings(false)} />}{showClearConfirm && <ConfirmDialog title="Clear this conversation?" message="This removes the messages from this chat. Your other saved conversations will stay untouched." onCancel={() => setShowClearConfirm(false)} onConfirm={clearConversation} />}
     </div>
   );
 }
