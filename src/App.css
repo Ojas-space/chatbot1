@@ -220,3 +220,20 @@ button { color: inherit; }
 .history-search,.history-sort { width:100%; margin:0 0 8px; padding:9px 10px; border:1px solid var(--line); border-radius:8px; color:var(--soft); background:#171a14; font-size:10px; outline:none; }
 .history-search:focus,.history-sort:focus { border-color:rgba(196,213,139,.5); }
 .history-pin { padding:6px 3px; border:0; background:transparent; color:var(--accent); cursor:pointer; }
+
+.history-tools { display:flex; gap:6px; margin:0 0 8px; }
+.history-tools button,.history-tools label { flex:1; position:relative; padding:7px 5px; border:1px solid var(--line); border-radius:7px; color:var(--soft); background:transparent; text-align:center; font-size:9px; cursor:pointer; }
+.history-tools input { position:absolute; inset:0; width:100%; opacity:0; cursor:pointer; }
+.settings-panel { width:min(480px,100%); padding:22px; border:1px solid var(--line); border-radius:15px; background:#1b1e18; box-shadow:0 25px 90px rgba(0,0,0,.45); }
+.settings-title { display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; }
+.settings-title h2 { margin:0; font-size:17px; }
+.settings-title button { border:0; background:transparent; color:var(--soft); font-size:22px; cursor:pointer; }
+.setting-field { display:flex; flex-direction:column; gap:8px; margin:15px 0; color:var(--soft); font-size:11px; }
+.setting-field textarea,.setting-field select { width:100%; padding:10px; border:1px solid var(--line); border-radius:8px; color:#e9ebe3; background:#11130f; font:11px/1.6 var(--mono); }
+.setting-field input[type=range] { width:100%; accent-color:var(--accent); }
+.settings-note { color:var(--muted); font-size:10px; line-height:1.6; }
+.settings-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:20px; }
+.settings-actions button { padding:9px 12px; border:1px solid var(--line); border-radius:8px; background:transparent; color:var(--soft); cursor:pointer; font-size:10px; }
+.settings-actions .settings-save { color:#171b10; background:var(--accent); border-color:var(--accent); }
+.model-refresh { border:1px solid var(--line); border-radius:7px; padding:7px 8px; color:var(--soft); background:transparent; cursor:pointer; font-size:10px; }
+.model-refresh:disabled { opacity:.5; cursor:wait; }
