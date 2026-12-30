@@ -237,3 +237,12 @@ button { color: inherit; }
 .settings-actions .settings-save { color:#171b10; background:var(--accent); border-color:var(--accent); }
 .model-refresh { border:1px solid var(--line); border-radius:7px; padding:7px 8px; color:var(--soft); background:transparent; cursor:pointer; font-size:10px; }
 .model-refresh:disabled { opacity:.5; cursor:wait; }
+
+.model-meta { color:var(--muted); font:9px var(--mono); white-space:nowrap; }
+.composer-tools { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin:0 0 8px; color:var(--muted); font:8px var(--mono); }
+.composer-tools button { padding:5px 7px; border:1px solid var(--line); border-radius:6px; color:var(--soft); background:transparent; cursor:pointer; font:9px var(--mono); }
+.composer-tools button:hover { color:var(--accent); border-color:rgba(196,213,139,.35); }
+.attach-button { position:relative; display:grid; place-items:center; width:26px; height:30px; flex:0 0 26px; color:var(--accent); cursor:pointer; font-size:20px; }
+.attach-button input { position:absolute; inset:0; width:100%; opacity:0; cursor:pointer; }
+.shortcut-row { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:10px 0; border-bottom:1px solid var(--line); color:var(--soft); font-size:11px; }
+.shortcut-row kbd { padding:5px 7px; border:1px solid var(--line); border-radius:5px; color:var(--accent); font:10px var(--mono); }
