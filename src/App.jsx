@@ -56,18 +56,27 @@ export default function App() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages]);
 
-  useEffect(() => {
-    fetch(TAGS_URL).then((response) => {
-      if (!response.ok) throw new Error("Model list unavailable");
-      return response.json();
-    }).then((data) => {
-      const names = data.models?.map((item) => item.name).filter(Boolean) ?? [];
-      if (names.length) {
-        setModels(names);
-        setModel((current) => names.includes(current) ? current : names[0]);
-      }
-    }).catch(() => setModels(FALLBACK_MODELS));
-  }, []);
+  async function refreshModels() {
+    setRefreshingModels(true);
+    setModelError("");
+    try {
+      const response = await fetch(TAGS_URL);
+      if (!response.ok) throw new Error("Ollama model list request failed.");
+      const data = await response.json();
+      const installed = data.models || [];
+      const names = installed.map((item) => item.name).filter(Boolean);
+      if (!names.length) throw new Error("No installed models found. Pull a model with Ollama first.");
+      setModels(names);
+      setModelDetails(installed);
+      setModel((current) => names.includes(current) ? current : names[0]);
+    } catch (err) {
+      setModelError(err instanceof Error ? err.message : "Could not refresh models.");
+    } finally {
+      setRefreshingModels(false);
+    }
+  }
+
+  useEffect(() => { refreshModels(); }, []);
 
   useEffect(() => {
     const field = textareaRef.current;
@@ -201,8 +210,7 @@ export default function App() {
         const { done, value } = await reader.read();
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("
-");
+        const lines = buffer.split(String.fromCharCode(10));
         buffer = lines.pop() ?? "";
         for (const line of lines) consume(line);
       }
@@ -295,11 +303,7 @@ export default function App() {
     const file = event.target.files?.[0]; event.target.value = "";
     if (!file) return;
     if (file.size > 1024 * 1024) { setError("Text attachments must be 1 MB or smaller."); return; }
-    try { const text = await file.text(); setInput((current) => `${current}${current ? "\
-\
-" : ""}File: ${file.name}\
-\
-${text}`); textareaRef.current?.focus(); }
+    try { const text = await file.text(); setInput((current) => current + (current ? String.fromCharCode(10).repeat(2) : "") + `File: ${file.name}` + String.fromCharCode(10).repeat(2) + text); textareaRef.current?.focus(); }
     catch { setError("Could not read that text file."); }
   }
 
