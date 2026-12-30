@@ -1,46 +1,68 @@
-import { useState, useRef, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import "./App.css";
 
-const OLLAMA_URL = "http://localhost:11434/api/chat";
-const OLLAMA_TAGS_URL = "http://localhost:11434/api/tags";
+const CHAT_URL = "http://localhost:11434/api/chat";
+const TAGS_URL = "http://localhost:11434/api/tags";
 const DEFAULT_MODEL = "qwen2.5-coder:7b";
 const FALLBACK_MODELS = ["qwen2.5-coder:7b", "qwen3:14b"];
+const SUGGESTIONS = [
+  { icon: "⌘", label: "Explain a concept", prompt: "Explain a difficult concept in simple terms, with an example." },
+  { icon: "⌁", label: "Debug some code", prompt: "Help me debug this code and explain the issue step by step." },
+  { icon: "✳", label: "Brainstorm ideas", prompt: "Give me five creative project ideas I can build as a beginner." },
+];
 
-// Splits a message into alternating plain-text / code segments on ``` fences
-function splitContent(content) {
-  const parts = content.split("```");
-  return parts.map((part, i) => ({
-    type: i % 2 === 1 ? "code" : "text",
-    text: part,
-  }));
-}
+function CopyButton({ value }) {
+  const [copied, setCopied] = useState(false);
 
-function MarkdownText({ text }) {
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1400);
+    } catch {
+      setCopied(false);
+    }
+  }
+
   return (
-    <div className="markdown">
-      <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>
-    </div>
+    <button className="icon-button copy-button" onClick={copy} aria-label="Copy message" title="Copy message">
+      {copied ? "✓ Copied" : "▢ Copy"}
+    </button>
   );
 }
 
 function MessageBubble({ role, content }) {
-  const segments = splitContent(content);
+  const isUser = role === "user";
   return (
-    <div className={`bubble-row ${role}`}>
-      <div className={`bubble ${role}`}>
-        {segments.map((seg, i) =>
-          seg.type === "code" ? (
-            <pre className="code-block" key={i}>
-              <code>{seg.text.replace(/^[a-zA-Z]*\n/, "")}</code>
-            </pre>
+    <article className={`message-row ${role}`}>
+      <div className={`message-avatar ${role}`} aria-hidden="true">{isUser ? "Y" : "✳"}</div>
+      <div className="message-content">
+        <div className="message-heading">
+          <span>{isUser ? "You" : "Assistant"}</span>
+          {!isUser && content && <CopyButton value={content} />}
+        </div>
+        <div className={`message-bubble ${role}`}>
+          {content ? (
+            <ReactMarkdown
+              remarkPlugins={[remarkGfm]}
+              components={{
+                a: ({ ...props }) => <a {...props} target="_blank" rel="noreferrer" />,
+                pre: ({ children }) => <pre className="code-block">{children}</pre>,
+                code: ({ children, className, ...props }) => (
+                  <code className={className || "inline-code"} {...props}>{children}</code>
+                ),
+              }}
+            >
+              {content}
+            </ReactMarkdown>
           ) : (
-            seg.text && <MarkdownText key={i} text={seg.text} />
-          )
-        )}
+            <div className="thinking" aria-label="Assistant is thinking"><span /><span /><span /></div>
+          )}
+        </div>
       </div>
-    </div>
+    </article>
   );
 }
 
@@ -50,172 +72,187 @@ export default function App() {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState("");
   const bottomRef = useRef(null);
   const textareaRef = useRef(null);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages]);
 
   useEffect(() => {
-    fetch(OLLAMA_TAGS_URL)
-      .then((res) => (res.ok ? res.json() : Promise.reject()))
+    fetch(TAGS_URL)
+      .then((response) => {
+        if (!response.ok) throw new Error("Model list unavailable");
+        return response.json();
+      })
       .then((data) => {
-        const names = data.models?.map((m) => m.name).filter(Boolean) ?? [];
-        if (names.length > 0) {
+        const names = data.models?.map((item) => item.name).filter(Boolean) ?? [];
+        if (names.length) {
           setModels(names);
-          setModel((current) => (names.includes(current) ? current : names[0]));
+          setModel((current) => names.includes(current) ? current : names[0]);
         }
       })
-      .catch(() => {
-        setModels(FALLBACK_MODELS);
-      });
+      .catch(() => setModels(FALLBACK_MODELS));
   }, []);
+
+  useEffect(() => {
+    const field = textareaRef.current;
+    if (!field) return;
+    field.style.height = "auto";
+    field.style.height = `${Math.min(field.scrollHeight, 180)}px`;
+  }, [input]);
 
   async function sendMessage() {
     const text = input.trim();
     if (!text || isStreaming) return;
 
-    setError(null);
-    const userMsg = { role: "user", content: text };
-    const history = [...messages, userMsg];
+    setError("");
+    const history = [...messages, { role: "user", content: text }];
     setMessages([...history, { role: "assistant", content: "" }]);
     setInput("");
     setIsStreaming(true);
 
     try {
-      const response = await fetch(OLLAMA_URL, {
+      const response = await fetch(CHAT_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model,
-          messages: history,
-          stream: true,
-        }),
+        body: JSON.stringify({ model, messages: history, stream: true }),
       });
 
       if (!response.ok) {
-  const errorText = await response.text();
-  console.error("Ollama error:", errorText);
-  throw new Error(`Ollama ${response.status}: ${errorText}`);
-}
-
-if (!response.body) {
-  throw new Error("No response body from Ollama");
-}
+        const detail = await response.text();
+        throw new Error(`Ollama returned ${response.status}: ${detail || response.statusText}`);
+      }
+      if (!response.body) throw new Error("Ollama returned an empty response.");
 
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
-      let assistantText = "";
+      let answer = "";
 
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-
         buffer += decoder.decode(value, { stream: true });
         const lines = buffer.split("\n");
-        buffer = lines.pop(); // keep incomplete line for next chunk
+        buffer = lines.pop() ?? "";
 
         for (const line of lines) {
           if (!line.trim()) continue;
           const chunk = JSON.parse(line);
           if (chunk.message?.content) {
-            assistantText += chunk.message.content;
-            setMessages((prev) => {
-              const next = [...prev];
-              next[next.length - 1] = {
-                role: "assistant",
-                content: assistantText,
-              };
+            answer += chunk.message.content;
+            setMessages((current) => {
+              const next = [...current];
+              next[next.length - 1] = { role: "assistant", content: answer };
               return next;
             });
           }
+          if (chunk.error) throw new Error(chunk.error);
+        }
+      }
+
+      if (buffer.trim()) {
+        const finalChunk = JSON.parse(buffer);
+        if (finalChunk.message?.content) {
+          answer += finalChunk.message.content;
+          setMessages((current) => {
+            const next = [...current];
+            next[next.length - 1] = { role: "assistant", content: answer };
+            return next;
+          });
         }
       }
     } catch (err) {
-      setError(
-        err.message.includes("fetch")
-          ? "Can't reach Ollama at localhost:11434. Make sure it's running, and that OLLAMA_ORIGINS is set so it accepts requests from this page (see README)."
-          : err.message
-      );
-      setMessages((prev) => prev.slice(0, -1));
+      const message = err instanceof Error ? err.message : "Something went wrong.";
+      setError(message.toLowerCase().includes("fetch")
+        ? "Can't reach Ollama at localhost:11434. Check that Ollama is running and OLLAMA_ORIGINS allows this page."
+        : message);
+      setMessages((current) => current.at(-1)?.content === "" ? current.slice(0, -1) : current);
     } finally {
       setIsStreaming(false);
       textareaRef.current?.focus();
     }
   }
 
-  function handleKeyDown(e) {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
+  function handleKeyDown(event) {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
       sendMessage();
     }
   }
 
+  function startSuggestion(prompt) {
+    setInput(prompt);
+    textareaRef.current?.focus();
+  }
+
   return (
     <div className="app-shell">
-      <header className="app-header">
-        <div className="status-group">
-          <span className={`status-dot ${isStreaming ? "pulse" : ""}`} />
-          <select
-            className="model-select"
-            value={model}
-            onChange={(e) => setModel(e.target.value)}
-            disabled={isStreaming}
-            aria-label="Select model"
-          >
-            {models.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
-          <span className="status-sub">local · 11434</span>
-        </div>
-        <div className="waveform" aria-hidden="true">
-          {[0, 1, 2, 3, 4].map((i) => (
-            <span
-              key={i}
-              className={`bar ${isStreaming ? "active" : ""}`}
-              style={{ animationDelay: `${i * 0.12}s` }}
-            />
-          ))}
+      <header className="topbar">
+        <a className="brand" href="/" aria-label="Local Chat home">
+          <span className="brand-mark">✳</span>
+          <span className="brand-copy"><strong>local chat</strong><small>YOUR PRIVATE AI SPACE</small></span>
+        </a>
+        <div className="topbar-actions">
+          <div className="runtime-pill"><span className={`status-dot ${isStreaming ? "busy" : ""}`} />{isStreaming ? "GENERATING" : "LOCAL RUNTIME"}</div>
+          <label className="model-control">
+            <span>MODEL</span>
+            <select value={model} onChange={(event) => setModel(event.target.value)} disabled={isStreaming} aria-label="Select model">
+              {models.map((name) => <option key={name} value={name}>{name}</option>)}
+            </select>
+          </label>
+          <button className="clear-button" onClick={() => setMessages([])} disabled={!messages.length || isStreaming} title="Clear conversation">
+            <span aria-hidden="true">↺</span><span className="clear-label">New chat</span>
+          </button>
         </div>
       </header>
 
-      <main className="chat-area">
-        {messages.length === 0 && (
-          <div className="empty-state">
-            <p>No messages yet.</p>
-            <p className="empty-sub">Ask {model} something below to get started.</p>
-          </div>
+      <main className={`chat-area ${messages.length ? "has-messages" : "is-empty"}`}>
+        {messages.length === 0 ? (
+          <section className="welcome">
+            <div className="welcome-orbit"><span>✳</span></div>
+            <p className="eyebrow">A LOCAL MODEL. YOUR RULES.</p>
+            <h1>Ideas in.<br /><em>Clarity out.</em></h1>
+            <p className="welcome-copy">A focused space to think, build, and figure things out.<br />Choose a prompt or start with your own.</p>
+            <div className="suggestion-grid">
+              {SUGGESTIONS.map((item) => (
+                <button className="suggestion-card" key={item.label} onClick={() => startSuggestion(item.prompt)}>
+                  <span className="suggestion-icon">{item.icon}</span>
+                  <span><strong>{item.label}</strong><small>Start a conversation</small></span>
+                  <span className="suggestion-arrow">↗</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        ) : (
+          <section className="conversation" aria-label="Conversation">
+            {messages.map((message, index) => <MessageBubble key={index} {...message} />)}
+            <div ref={bottomRef} />
+          </section>
         )}
-        {messages.map((m, i) => (
-          <MessageBubble key={i} role={m.role} content={m.content} />
-        ))}
-        {error && <div className="error-banner">{error}</div>}
-        <div ref={bottomRef} />
+        {error && <div className="error-banner" role="alert"><span>!</span><p>{error}</p><button onClick={() => setError("")} aria-label="Dismiss error">×</button></div>}
       </main>
 
-      <footer className="input-bar">
-        <span className="prompt-glyph">{">"}</span>
-        <textarea
-          ref={textareaRef}
-          value={input}
-          placeholder="Made by ojas_space :)"
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={handleKeyDown}
-          rows={1}
-        />
-        <button
-          className="send-btn"
-          onClick={sendMessage}
-          disabled={isStreaming || !input.trim()}
-        >
-          {isStreaming ? "..." : "Send"}
-        </button>
+      <footer className="composer-wrap">
+        <div className="composer">
+          <span className="composer-mark" aria-hidden="true">›</span>
+          <textarea
+            ref={textareaRef}
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="Ask anything…"
+            rows={1}
+            aria-label="Message"
+            disabled={isStreaming}
+          />
+          <button className="send-button" onClick={sendMessage} disabled={isStreaming || !input.trim()} aria-label="Send message">
+            {isStreaming ? <span className="send-spinner" /> : <span>↑</span>}
+          </button>
+        </div>
+        <div className="composer-hint"><span>POWERED BY OLLAMA</span><span><kbd>ENTER</kbd> to send <i>·</i> <kbd>SHIFT + ENTER</kbd> for new line</span></div>
       </footer>
     </div>
   );
