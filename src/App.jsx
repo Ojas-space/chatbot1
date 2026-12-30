@@ -23,6 +23,7 @@ const makeId = () => crypto.randomUUID?.() || `chat-${Date.now()}-${Math.random(
 export default function App() {
   const [model, setModel] = useState(DEFAULT_MODEL);
   const [models, setModels] = useState(FALLBACK_MODELS);
+  const [modelDetails, setModelDetails] = useState([]);
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
@@ -276,7 +277,7 @@ export default function App() {
           <button className="model-refresh" onClick={refreshModels} disabled={refreshingModels} title="Refresh installed Ollama models">{refreshingModels ? "Refreshing…" : "↻ Models"}</button>
           <button className="clear-button history-toggle" onClick={() => setSidebarOpen((open) => !open)} aria-expanded={sidebarOpen}>☷ History</button>
           <div className="runtime-pill"><span className={`status-dot ${isStreaming ? "busy" : ""}`} />{isStreaming ? "GENERATING" : "LOCAL RUNTIME"}</div>
-          <label className="model-control"><span>MODEL</span><select value={model} onChange={(event) => setModel(event.target.value)} disabled={isStreaming} aria-label="Select model">{models.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
+          <label className="model-control"><span>MODEL</span><select value={conversations.find((chat) => chat.id === activeId)?.model || model} onChange={(event) => { setModel(event.target.value); setConversations((current) => current.map((chat) => chat.id === activeId ? { ...chat, model: event.target.value } : chat)); }} disabled={isStreaming} aria-label="Select model">{models.map((name) => <option key={name} value={name}>{name}</option>)}</select><small className="model-meta">{(() => { const detail = modelDetails.find((item) => item.name === (conversations.find((chat) => chat.id === activeId)?.model || model)); return detail ? `${(detail.size / 1073741824).toFixed(1)} GB` : "local"; })()}</small></label>
           <button className="clear-button" onClick={() => setShowSettings(true)}>⚙ Settings</button>
           <button className="clear-button" onClick={() => setShowClearConfirm(true)} disabled={!messages.length || isStreaming} title="Clear conversation"><span aria-hidden="true">↺</span><span className="clear-label">New chat</span></button>
         </div>
