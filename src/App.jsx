@@ -20,7 +20,7 @@ const SUGGESTIONS = [
   { icon: "⌁", label: "Debug some code", prompt: "Help me debug this code and explain the issue step by step." },
   { icon: "✳", label: "Brainstorm ideas", prompt: "Give me five creative project ideas I can build as a beginner." },
 ];
-const makeId = () => crypto.randomUUID?.() || `chat-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+const makeId = () => globalThis.crypto?.randomUUID?.() || `chat-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
 export default function App() {
   const [model, setModel] = useState(DEFAULT_MODEL);
