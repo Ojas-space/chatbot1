@@ -255,7 +255,10 @@ export default function App() {
     setShowClearConfirm(false);
   }
 
-  useEffect(() => {\n    function globalKeys(event) {\n      const modifier = event.ctrlKey || event.metaKey;\n      if (modifier && event.key.toLowerCase() === "k") { event.preventDefault(); textareaRef.current?.focus(); }\n      if (modifier && event.shiftKey && event.key.toLowerCase() === "n") { event.preventDefault(); createConversation(); }\n      if (event.key === "?" && !["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName)) setShowShortcuts(true);\n    }\n    window.addEventListener("keydown", globalKeys); return () => window.removeEventListener("keydown", globalKeys);\n  }, [isStreaming]);\n\n  function handleKeyDown(event) {
+  useEffect(() => {
+    function globalKeys(event) {\n      const modifier = event.ctrlKey || event.metaKey;\n      if (modifier && event.key.toLowerCase() === "k") { event.preventDefault(); textareaRef.current?.focus(); }\n      if (modifier && event.shiftKey && event.key.toLowerCase() === "n") { event.preventDefault(); createConversation(); }\n      if (event.key === "?" && !["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName)) setShowShortcuts(true);\n    }
+    window.addEventListener("keydown", globalKeys); return () => window.removeEventListener("keydown", globalKeys);
+  }, [isStreaming]);\n\n  function handleKeyDown(event) {
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
       if (editingIndex !== null) resendEdited();
@@ -264,7 +267,14 @@ export default function App() {
     if (event.key === "Escape" && isStreaming) stopGeneration();
   }
 
-  async function attachTextFile(event) {\n    const file = event.target.files?.[0]; event.target.value = "";\n    if (!file) return;\n    if (file.size > 1024 * 1024) { setError("Text attachments must be 1 MB or smaller."); return; }\n    try { const text = await file.text(); setInput((current) => `${current}${current ? "\\n\\n" : ""}File: ${file.name}\\n\\n${text}`); textareaRef.current?.focus(); }\n    catch { setError("Could not read that text file."); }\n  }\n\n  function startSuggestion(prompt) {
+  async function attachTextFile(event) {
+    const file = event.target.files?.[0]; event.target.value = "";
+    if (!file) return;\n    if (file.size > 1024 * 1024) { setError("Text attachments must be 1 MB or smaller."); return; }
+    try { const text = await file.text(); setInput((current) => `${current}${current ? "\\n\\n" : ""}File: ${file.name}\\n\\n${text}`); textareaRef.current?.focus(); }
+    catch { setError("Could not read that text file."); }
+  }
+
+  function startSuggestion(prompt) {
     setInput(prompt);
     textareaRef.current?.focus();
   }
@@ -310,7 +320,8 @@ export default function App() {
 
       <footer className="composer-wrap">
         {editingIndex !== null && <div className="editing-note">Editing a message <button onClick={() => { setEditingIndex(null); setInput(""); }}>Cancel edit</button></div>}
-        <div className="composer-tools"><span>QUICK PROMPTS</span>{PROMPT_TEMPLATES.map((item) => <button key={item.label} onClick={() => { setInput(item.prompt); textareaRef.current?.focus(); }}>{item.label}</button>)}<button onClick={() => setShowShortcuts(true)}>Keyboard shortcuts (?)</button></div>\n        <div className="composer">
+        <div className="composer-tools"><span>QUICK PROMPTS</span>{PROMPT_TEMPLATES.map((item) => <button key={item.label} onClick={() => { setInput(item.prompt); textareaRef.current?.focus(); }}>{item.label}</button>)}<button onClick={() => setShowShortcuts(true)}>Keyboard shortcuts (?)</button></div>
+        <div className="composer">
           <label className="attach-button" title="Attach a text file">＋<input type="file" accept=".txt,.md,.json,.csv,text/plain,text/markdown,application/json,text/csv" onChange={attachTextFile} /></label><span className="composer-mark" aria-hidden="true">›</span>
           <textarea ref={textareaRef} value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={handleKeyDown} placeholder={editingIndex !== null ? "Edit your message…" : "Ask anything…"} rows={1} aria-label="Message" disabled={isStreaming} />
           {isStreaming ? <button className="send-button stop-button" onClick={stopGeneration} aria-label="Stop generation">■</button> : <button className="send-button" onClick={editingIndex !== null ? resendEdited : sendMessage} disabled={!input.trim()} aria-label={editingIndex !== null ? "Resend edited message" : "Send message"}><span>↑</span></button>}
