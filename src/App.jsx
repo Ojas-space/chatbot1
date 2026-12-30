@@ -54,8 +54,9 @@ export default function App() {
     if (!text || isStreaming) return;
 
     setError("");
-    const history = [...messages, { role: "user", content: text }];
-    setMessages([...history, { role: "assistant", content: "" }]);
+    const now = new Date().toISOString();
+    const history = [...messages, { role: "user", content: text, createdAt: now }];
+    setMessages([...history, { role: "assistant", content: "", createdAt: now }]);
     setInput("");
     setIsStreaming(true);
 
