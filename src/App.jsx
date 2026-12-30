@@ -313,7 +313,7 @@ export default function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${modelSettings.compact ? "compact-layout" : ""}`} data-theme={modelSettings.theme} style={{ "--message-size": `${modelSettings.fontSize || 13}px` }}>
       <header className="topbar">
         <a className="brand" href="/" aria-label="Local Chat home">
           <span className="brand-mark">✳</span>
