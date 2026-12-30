@@ -104,7 +104,10 @@ export default function App() {
   const visibleConversations = conversations.filter((chat) => `${chat.title} ${chat.messages.map((m) => m.content).join(" ")}`.toLowerCase().includes(historySearch.toLowerCase())).sort((left, right) => historySort === "alpha" ? (left.title || "").localeCompare(right.title || "") : historySort === "oldest" ? new Date(left.updatedAt || 0) - new Date(right.updatedAt || 0) : Number(Boolean(right.pinned)) - Number(Boolean(left.pinned)) || new Date(right.updatedAt || 0) - new Date(left.updatedAt || 0));
 
   function exportActiveJSON() {
-    const active = conversations.find((chat) => chat.id === activeId) || { title: "Conversation", messages };\n    const blob = new Blob([exportConversationJSON(active)], { type: "application/json;charset=utf-8" });\n    const url = URL.createObjectURL(blob);\n    const link = document.createElement("a"); link.href = url; link.download = "conversation.json"; link.click();
+    const active = conversations.find((chat) => chat.id === activeId) || { title: "Conversation", messages };
+    const blob = new Blob([exportConversationJSON(active)], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a"); link.href = url; link.download = "conversation.json"; link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
@@ -122,6 +125,12 @@ export default function App() {
       const imported = validateConversationImport(JSON.parse(await file.text()));
       setConversations((current) => [imported, ...current]); setActiveId(imported.id); setMessages(imported.messages); setError("");
     } catch (err) { setError(err instanceof Error ? err.message : "Could not import that file."); }
+  }
+
+  function renameConversation(id) {
+    const current = conversations.find((chat) => chat.id === id);
+    const title = window.prompt("Rename conversation", current?.title || "New conversation");
+    if (title?.trim()) setConversations((items) => items.map((chat) => chat.id === id ? { ...chat, title: title.trim().slice(0, 80) } : chat));
   }
 
   function togglePin(id) {
@@ -192,7 +201,8 @@ export default function App() {
         const { done, value } = await reader.read();
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
+        const lines = buffer.split("
+");
         buffer = lines.pop() ?? "";
         for (const line of lines) consume(line);
       }
@@ -263,9 +273,16 @@ export default function App() {
   }
 
   useEffect(() => {
-    function globalKeys(event) {\n      const modifier = event.ctrlKey || event.metaKey;\n      if (modifier && event.key.toLowerCase() === "k") { event.preventDefault(); textareaRef.current?.focus(); }\n      if (modifier && event.shiftKey && event.key.toLowerCase() === "n") { event.preventDefault(); createConversation(); }\n      if (event.key === "?" && !["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName)) setShowShortcuts(true);\n    }
+    function globalKeys(event) {
+      const modifier = event.ctrlKey || event.metaKey;
+      if (modifier && event.key.toLowerCase() === "k") { event.preventDefault(); textareaRef.current?.focus(); }
+      if (modifier && event.shiftKey && event.key.toLowerCase() === "n") { event.preventDefault(); createConversation(); }
+      if (event.key === "?" && !["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName)) setShowShortcuts(true);
+    }
     window.addEventListener("keydown", globalKeys); return () => window.removeEventListener("keydown", globalKeys);
-  }, [isStreaming]);\n\n  function handleKeyDown(event) {
+  }, [isStreaming]);
+
+  function handleKeyDown(event) {
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
       if (editingIndex !== null) resendEdited();
@@ -276,8 +293,13 @@ export default function App() {
 
   async function attachTextFile(event) {
     const file = event.target.files?.[0]; event.target.value = "";
-    if (!file) return;\n    if (file.size > 1024 * 1024) { setError("Text attachments must be 1 MB or smaller."); return; }
-    try { const text = await file.text(); setInput((current) => `${current}${current ? "\\n\\n" : ""}File: ${file.name}\\n\\n${text}`); textareaRef.current?.focus(); }
+    if (!file) return;
+    if (file.size > 1024 * 1024) { setError("Text attachments must be 1 MB or smaller."); return; }
+    try { const text = await file.text(); setInput((current) => `${current}${current ? "\
+\
+" : ""}File: ${file.name}\
+\
+${text}`); textareaRef.current?.focus(); }
     catch { setError("Could not read that text file."); }
   }
 
@@ -304,7 +326,7 @@ export default function App() {
       </header>
 
       <div className="workspace">
-        {sidebarOpen && <ConversationSidebar conversations={visibleConversations} activeId={activeId} onSelect={selectConversation} onNew={createConversation} onDelete={deleteConversation} onTogglePin={togglePin} search={historySearch} onSearch={setHistorySearch} sort={historySort} onSort={setHistorySort} onExport={exportActive} onExportJSON={exportActiveJSON} onImport={importChat} />}
+        {sidebarOpen && <ConversationSidebar conversations={visibleConversations} activeId={activeId} onSelect={selectConversation} onNew={createConversation} onDelete={deleteConversation} onTogglePin={togglePin} onRename={renameConversation} search={historySearch} onSearch={setHistorySearch} sort={historySort} onSort={setHistorySort} onExport={exportActive} onExportJSON={exportActiveJSON} onImport={importChat} />}
         <main className={`chat-area ${messages.length ? "has-messages" : "is-empty"}`}>
           {messages.length === 0 ? (
             <section className="welcome">
